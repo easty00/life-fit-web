@@ -17,17 +17,21 @@ app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path='')
 CORS(app)
 
 
-# ── LLM 파이프라인 연결 ────────────────────
-# 추천 엔진은 형제 폴더에 있다.
+# ── 추천 엔진 연결 ────────────────────────
 #   Life_Fit/
 #   ├── life-fit-embed/    ← 두뇌
-#   └── lifefit-web/      ← 여기
+#   └── life-fit-web/      ← 여기
 EMBED_DIR = os.path.join(BASE_DIR, '..', 'life-fit-embed')
 sys.path.insert(0, os.path.abspath(EMBED_DIR))
 
 from app.features.pipeline_api import search, recommend_by_weights
+from app.core.db import facilities, facility_counts
 print("✅ LLM 파이프라인 연결 성공!")
 
+
+# ==========================================
+# 2. 데이터셋 로드 (data/ 폴더 내부 참조)
+# ==========================================
 
 LH_CSV_PATH = os.path.join(DATA_DIR, "0. 한국토지주택공사 주택 평면도 현황 목록 (20210915) PART-2.csv")
 try:
@@ -90,7 +94,7 @@ def find_floorplan(area):
 
     CSV 227행 중 폴더가 있는 건 66개뿐이라 존재 확인이 필요하다
     """    
-    if df_lh.empty:
+    if df_lh.empty:     # 데이터가 없을 때만
         return ""
     
     candidates = df_lh.copy()
@@ -187,11 +191,10 @@ def predict():
                 "score": r["total"],
                 "scores": r["scores"],
             })
-        
-        # 3. 폴백 표시
-        #    폴백 블록은 없앴지만, 프론트가 이 값을 읽으므로 자리는 남긴다
-        used_fallback = False
             
+        # 3. 예외 상황 시 고정된 순서로 가져오기 (추천이 비었을 때만 풀백)
+        used_fallback = False
+
         # 4. 주거 만족도 종합 점수 계산
         area = int(user_prefs.get('area', 59))
         built_year = int(user_prefs.get('builtYear', 2015))
@@ -223,6 +226,32 @@ def predict():
         print("❌ Predict 에러:", e)
         return jsonify({"error": str(e)}), 500
 
+@app.route('/api/region', methods=['POST'])
+def region_detail():
+    """행정동 하나의 시설 정보를 돌려준다.
+
+    지도 핀을 눌렀을 때 모달이 부른다.
+    추천 계산과 무관하므로 /api/predict 와 분리했다 —
+    핀을 누를 때마다 427개 동 점수를 다시 계산할 이유가 없다
+    """
+    try:
+        body = request.json or {}
+        gu = (body.get('gu') or '').strip()
+        dong = (body.get('dong') or '').strip()
+        
+        if not gu or not dong:
+            return jsonify({"error": "gu, dong 이 필요합니다."}), 400
+        
+        return jsonify({
+            "gu": gu,
+            "dong": dong,
+            "counts": facility_counts(gu, dong),
+            "items": facilities(gu, dong, limit=5),
+        })
+        
+    except Exception as e:
+        print("❌ Region 에러:", e)
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
     print("🚀 백엔드 서버 준비 완료! (http://127.0.0.1:5000)")
