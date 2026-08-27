@@ -10,15 +10,17 @@ import os
 import sys
 
 # 추천 엔진은 형제 폴더에 있다.
-#   life-fit/
-#   ├── life-fit-embed/    ← 두뇌
-#   └── life-fit-web/      ← 여기
+#   Life-fit-main/
+#   ├── Life-Embed-jh/    ← 두뇌
+#   └── Life-Web/      ← 여기
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'life-fit-embed'))
+EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'Life-Embed-jh'))
 sys.path.insert(0, EMBED_DIR)
 
 from app.features.pipeline_api import search, recommend_by_weights
-from app.core.db import facilities, facility_counts
+from app.core.db import facilities, facility_counts, region_extras
+from app.features.region_explain import region_explain_cached
+from app.features.chat import chat as chat_engine
 
 print("✅ LLM 파이프라인 연결 성공!")
 
@@ -70,7 +72,18 @@ def get_facilities(gu, dong, limit=5):
     return {
         "counts": facility_counts(gu, dong),
         "items": facilities(gu, dong, limit=limit),
+        "extras": region_extras(gu, dong),
     }
+
+
+def get_region_explain(gu, dong, query="", weights=None, scores=None):
+    """동네 하나에 대한 LLM 설명을 만든다. 지도 핀을 눌렀을 때 쓴다."""
+    return region_explain_cached(gu, dong, query, weights, scores)
+
+
+def get_chat_answer(question, regions=None, weights=None, history=None):
+    """추천 결과에 대한 후속 질문에 답한다."""
+    return chat_engine(question, regions=regions, weights=weights, history=history)
 
 
 if __name__ == "__main__":
