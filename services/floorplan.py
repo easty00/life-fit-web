@@ -21,9 +21,9 @@ LH_CSV_PATH = os.path.join(
 
 try:
     df_lh = pd.read_csv(LH_CSV_PATH, encoding='cp949')
-    print(f"✅ LH 평면도 데이터 로드 완료! (총 {len(df_lh)}개 행)")
+    print(f"LH 평면도 데이터 로드 완료! (총 {len(df_lh)}개 행)")
 except Exception as e:
-    print("❌ LH 평면도 데이터 로드 실패:", e)
+    print("LH 평면도 데이터 로드 실패:", e)
     df_lh = pd.DataFrame()
 
 

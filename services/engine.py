@@ -10,11 +10,11 @@ import os
 import sys
 
 # 추천 엔진은 형제 폴더에 있다.
-#   Life-fit-main/
-#   ├── Life-Embed-jh/    ← 두뇌
-#   └── Life-Web/      ← 여기
+#   life-fit/
+#   ├── life-fit-embed/    ← 두뇌
+#   └── life-fit-web/      ← 여기
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'Life-Embed-jh'))
+EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'life-fit-embed'))
 sys.path.insert(0, EMBED_DIR)
 
 from app.features.pipeline_api import search, recommend_by_weights
@@ -22,7 +22,7 @@ from app.core.db import facilities, facility_counts, region_extras
 from app.features.region_explain import region_explain_cached
 from app.features.chat import chat as chat_engine
 
-print("✅ LLM 파이프라인 연결 성공!")
+print("LLM 파이프라인 연결 성공!")
 
 
 # 프론트는 영문 키, 엔진은 한국어 지표명을 쓴다.
