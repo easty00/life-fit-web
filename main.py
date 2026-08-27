@@ -4,7 +4,7 @@ LIFE,FIT 웹 서버 (FastAPI)
 추천 계산과 LLM 은 life-fit-embed 가 담당한다.
 이 파일은 요청을 받아 services/ 에 넘기고, 결과를 화면 형식으로 바꿔 돌려준다.
 
-실행:  uvicorn main:app --reload --port 5000
+실행:  python -m uvicorn main:app --reload --port 5000
 """
 
 import os
