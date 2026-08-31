@@ -25,9 +25,9 @@ try:
         for row in csv.DictReader(f):
             key = (row['구'].strip(), row['행정동명'].strip())
             COORDS[key] = (float(row['위도']), float(row['경도']))
-    print(f"동_좌표.csv 로드 완료! (총 {len(COORDS)}개 동)")
+    print(f"✅ 동_좌표.csv 로드 완료! (총 {len(COORDS)}개 동)")
 except Exception as e:
-    print("동 좌표 로드 실패:", e)
+    print("❌ 동 좌표 로드 실패:", e)
 
 
 def lookup_coords(gu, dong):
