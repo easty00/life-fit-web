@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>당신을 위한 집 · AI 주거 추천 시스템</title>
 
+  <!-- 탭 아이콘. 원형 로고를 쓴다 — 파비콘은 16px 로 줄어들어
+       배경 없는 마크는 브라우저 탭 색에 묻힌다.
+       media 를 모르는 브라우저는 첫 줄(낮)을 쓴다 -->
+  <link rel="icon" type="image/png" href="img/logo_B_day_circle.png">
+  <link rel="icon" type="image/png" href="img/logo_B_night_circle.png" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="img/logo_B_day_circle.png">
+
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,6 +40,8 @@
   <link rel="stylesheet" href="ui/reason.css">
   <link rel="stylesheet" href="ui/chat.css">
   <link rel="stylesheet" href="ui/menu.css">
+  <link rel="stylesheet" href="ui/history.css">
+  <link rel="stylesheet" href="ui/mypage.css">
 
     <!-- 제목용 폰트. 둥글고 친근해 "집" 이라는 주제와 맞는다 -->
   <style>
@@ -58,22 +67,34 @@
 
     <div class="search-inner">
       <h1 class="search-title"> 당신에게 딱 맞는<em>동네</em>를 찾아드려요</h1>
-      <p class="search-sub">어떤 곳에서 살고 싶은지 편하게 적어보세요</p>
+      <p class="search-sub">단어를 고르거나 직접 적어도 좋아요</p>
 
-      <div class="search-box">
+      <!-- 고른 키워드가 태그로 쌓인다. 상자 아무 데나 눌러도 입력칸에 focus 가 간다
+           (연결은 ui/search.js — onclick 속성은 모듈 함수를 못 찾으므로 쓰지 않는다) -->
+      <div class="search-box" id="searchBox">
+        <div id="tagContainer" class="tag-container"></div>
         <input id="searchInput" type="text"
               placeholder="예 : 애들 학원 보내기 좋은 조용한 동네"
               autocomplete="off">
-        <button id="searchBtn">찾기</button>
+        <button id="searchBtn" type="button">찾기</button>
       </div>
+
+      <!-- 고른 키워드 개수. 3개 미만이면 더 고르라고 알려 준다 -->
+      <p id="pickCount" class="pick-count"></p>
 
       <p id="searchStatus" class="search-status"></p>
       <button id="skipSearch" class="search-skip">직접 설정할게요</button>
     </div>
+
+    <!-- 1차 유형 결과. 검색하면 화면을 뿌옇게 덮으며 올라온다 -->
+    <div id="typeResult"></div>
   </div>
 
-  <!-- 결과 화면 우측 상단 메뉴 버튼 -->
-  <button id="menuToggle" title="메뉴">☰</button>
+  <!-- 결과 화면 우측 상단 로그인 + 메뉴 버튼 -->
+  <div id="topActions">
+    <button id="loginToggle">로그인</button>
+    <button id="menuToggle" title="메뉴">☰</button>
+  </div>
 
   <!-- 채팅 패널. 버튼을 누르면 오른쪽에서 열린다 -->
   <button id="chatToggle" title="추천에 대해 물어보기">💬</button>
@@ -103,14 +124,20 @@
 
   <!-- 상단 헤더 -->
   <div class="header">
-    <p class="eyebrow">AI Housing Recommendation</p>
-    <h1>당신에게 딱 맞는 <em>집</em>과 <em>공간</em></h1>
+    <!-- 마크는 .header-brand 의 ::before 다. 두 줄을 감싸야
+         마크 높이가 "eyebrow + 제목" 만큼 잡힌다 -->
+    <div class="header-brand">
+      <div class="header-titles">
+        <p class="eyebrow">AI Housing Recommendation</p>
+        <h1>당신에게 딱 맞는 <em>집</em>과 <em>공간</em></h1>
+      </div>
+    </div>
     <!-- 결과 화면에서도 검색어를 보고 다시 검색할 수 있게 한다.
          첫 화면으로 돌아갈 이유를 없애는 것이 목적이다 -->
     <div class="top-search">
       <span class="ts-icon">🔍</span>
       <input id="topSearchInput" type="text"
-             placeholder="어떤 동네를 찾으세요?" autocomplete="off">
+             placeholder="단어를 누르거나, 원하는 동네를 직접 적어보세요" autocomplete="off">
       <button id="topSearchBtn">검색</button>
     </div>
     <p id="topSearchStatus" class="ts-status"></p>

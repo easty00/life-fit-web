@@ -1,5 +1,5 @@
 import { postPredict } from "../lib/api.js";
-import { state, nextSeq, isLatest } from "../lib/state.js";
+import { state, nextSeq, isLatest, getAnonId } from "../lib/state.js";
 import { currentDeal, isPriceAny } from "./deal.js";
 import { renderKakaoMapMarkers, panToRegion } from "./map.js";
 import { initChatWithResult } from "./chat.js";
@@ -13,6 +13,7 @@ export async function runSimulation() {
   const seq = nextSeq();
   const priceAny = isPriceAny();
   const payload = {
+    anonId: getAnonId(),
     // "가격 상관없음"이 켜지면 null 로 보낸다.
     // 슬라이더 값을 그대로 보내면 서버가 "이 가격을 원한다" 로 알아듣기 때문이다
     bldgType: priceAny ? null : (document.getElementById('bldgType')?.value || "아파트"),
@@ -22,7 +23,6 @@ export async function runSimulation() {
     wolseDeposit: priceAny ? null : Number(document.getElementById('wolseDeposit')?.value || 3000),
     wolseRent: priceAny ? null : Number(document.getElementById('wolseRent')?.value || 60),
     area: document.getElementById('area')?.value || 59,
-    builtYear: document.getElementById('builtYear')?.value || 2015,
     greenery: document.getElementById('greenery')?.value || 3,
     safety: document.getElementById('safety')?.value || 3,
     transport: document.getElementById('transport')?.value || 3,
@@ -61,6 +61,7 @@ export function renderResult(data) {
 
   state.lastQuery = data.query || "";
   state.lastResult = data;
+  state.lastHousing = data.housing || null;   // 가격 조건이 없었으면 null 그대로
   initChatWithResult(data); // 채팅이 이 결과를 근거로 답한다
 
   // ① 주거 만족도 점수
@@ -71,7 +72,7 @@ export function renderResult(data) {
   }
 
   // ② 추천 TOP 5 리스트
-  updateTopRegionsList(data.topRegions);
+  updateTopRegionsList(data.topRegions, data.droppedFromFirst);
 
   // ③ 지도 마커
   renderKakaoMapMarkers(data.topRegions, data.weights);
@@ -81,8 +82,14 @@ export function renderResult(data) {
 }
 
 
-// ② 추천 TOP 5 리스트 : 우측 TOP 5 리스트 UI 갱신 함수
-function updateTopRegionsList(regions) {
+/**
+ * ② 추천 TOP 5 리스트 : 우측 TOP 5 리스트 UI 갱신 함수
+ *
+ * dropped 는 1차 유형 카드에서 봤는데 2차 목록에서 빠진 동네들이다.
+ * 아무 말 없이 사라지면 "아까 그 동네는 어디 갔지" 가 되므로 알려 준다.
+ * 1차를 안 거쳤으면 빈 배열이라 아무것도 안 뜬다
+ */
+function updateTopRegionsList(regions, dropped) {
   const container = document.getElementById('resTopRegions');
   if (!container || !regions) return;
 
@@ -93,10 +100,16 @@ function updateTopRegionsList(regions) {
     div.className = 'list-item';
     div.style.cursor = 'pointer';
 
+    // 1차에서도 나왔던 동네에 표시를 달아 준다
+    const mark = item.fromFirst
+      ? '<span class="li-from-first" title="1차 유형에서도 추천된 동네">1차</span>'
+      : '';
+
     div.innerHTML = `
       <div class="li-main">
         <span class="rank">${item.rank}</span>
         <div class="list-name">${item.name}</div>
+        ${mark}
       </div>
     `;
 
@@ -105,6 +118,14 @@ function updateTopRegionsList(regions) {
 
     container.appendChild(div);
   });
+
+  if (dropped?.length) {
+    const note = document.createElement('p');
+    note.className = 'li-dropped';
+    note.textContent =
+      `${dropped.join(' · ')} 은(는) 예산·면적 조건에서 밀려 목록에 없어요`;
+    container.appendChild(note);
+  }
 }
 
 

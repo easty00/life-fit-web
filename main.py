@@ -23,7 +23,6 @@ import os
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 # ==========================================
 # 1. 폴더 절대 경로 설정
@@ -35,152 +34,37 @@ FRONTEND_DIR = os.path.join(BASE_DIR, 'frontend')
 app = FastAPI(title="LIFE,FIT")
 
 
-# ==========================================
-# 2. 데이터셋 로드 (data/ 폴더 내부 참조)
-# ==========================================
+class NoCacheStaticFiles(StaticFiles):
+    """프론트 파일(HTML/JS/CSS)을 고쳐도 브라우저가 예전 버전을 계속 쓰는 걸 막는다.
 
-from services.coords import lookup_coords
-from services.engine import get_regions, get_facilities, get_region_explain, get_chat_answer
-from services.floorplan import find_floorplan
-
-
-# ==========================================
-# 3. 요청 형태
-# ==========================================
-# 어떤 값이 어떤 타입으로 오는지 미리 적어 두면 FastAPI 가 검증해 준다.
-# Flask 때는 int(body.get('area', 59)) 처럼 매번 방어해야 했다
-class PredictRequest(BaseModel):
-    query: str | None = None
-
-    greenery: int = 3
-    safety: int = 3
-    transport: int = 3
-    commercial: int = 3
-    medical: int = 3
-    education: int = 3
-    culture: int = 3
-
-    area: int = 59
-    builtYear: int = 2015
-    bldgType: str | None = None
-
-    dealType: str | None = None
-    salePrice: int | None = None
-    jeonseDeposit: int | None = None
-    wolseDeposit: int | None = None
-    wolseRent: int | None = None
-
-
-class RegionRequest(BaseModel):
-    gu: str
-    dong: str
-    # 설명을 만들려면 "무엇을 찾던 사람인지" 가 필요하다
-    query: str | None = None
-    weights: dict | None = None
-    scores: dict | None = None
-
-
-class ChatRequest(BaseModel):
-    question: str
-    # 지금 화면에 떠 있는 추천 결과를 같이 받는다.
-    # 서버는 요청 사이에 아무것도 기억하지 않기 때문이다
-    regions: list | None = None
-    weights: dict | None = None
-    # 대화 기록. 지금은 안 쓰지만 자리를 열어 둔다 —
-    # 로그인·저장 기능을 붙이면 여기로 들어온다
-    history: list | None = None
-
-
-# ==========================================
-# 4. API 라우트: 예측 및 추천 수행
-# ==========================================
-@app.post("/api/predict")
-def predict(body: PredictRequest):
-    """추천 요청을 처리한다.
-
-    query 가 있으면 LLM 을, 없으면 슬라이더 값을 쓴다.
-    분기는 services/engine.py 가 담당한다
+    StaticFiles 는 기본적으로 Cache-Control 을 안 보낸다. 그런데 Last-Modified 만 있으면
+    브라우저가 "방금 바뀐 파일이니 한동안은 새로 안 받아도 된다"고 스스로 판단하는
+    경우(RFC 7234 휴리스틱 캐싱)가 있어, 강력 새로고침 없이는 방금 고친 JS/HTML이
+    반영 안 된 것처럼 보일 수 있다. 이 저장소엔 빌드 단계가 없어 캐시로 아낄 트래픽도
+    거의 없으므로, 개발 중 혼란을 없애는 쪽을 택한다.
     """
-    # services 는 사전을 기대하므로 모델을 사전으로 바꿔 넘긴다
-    prefs = body.model_dump()
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
-    weights, regions, explanation = get_regions(prefs)
-
-    top_regions = []
-    for idx, r in enumerate(regions):
-        gu, dong = r["name"].split(" ", 1)
-        lat, lng = lookup_coords(gu, dong)
-
-        top_regions.append({
-            "rank": idx + 1,
-            "name": f"서울특별시 {r['name']}",
-            "lat": lat,
-            "lng": lng,
-            "score": r["total"],
-            "scores": r["scores"],
-            "price": r.get("price"),   # housing 조건이 없었으면 None
-        })
-
-    # 가중치 합이 클수록 높은 점수
-    base_score = 40 + sum(weights.values()) * 1.3
-    if body.area >= 59:
-        base_score += 5
-    if body.builtYear >= 2015:
-        base_score += 5
-
-    return {
-        "score": round(min(98.5, max(30.0, base_score)), 1),
-        "query": body.query or "",
-        "topRegions": top_regions,
-        "floorplanPath": find_floorplan(body.area),
-        "fallback": False,
-        "explanation": explanation,
-        "weights": weights,
-    }
-
-
-@app.post("/api/region")
-def region_detail(body: RegionRequest):
-    """행정동 하나의 시설 정보를 돌려준다. 지도 핀을 눌렀을 때 부른다."""
-    return {
-        "gu": body.gu,
-        "dong": body.dong,
-        **get_facilities(body.gu, body.dong, limit=5),
-    }
-
-
-@app.post("/api/region/explain")
-def region_explain_api(body: RegionRequest):
-    """동네 하나에 대한 LLM 설명을 만든다.
-
-    /api/region 과 나눈 이유 —
-    시설 정보는 즉시 나오지만 설명은 3~5초 걸린다.
-    한 요청으로 묶으면 빠른 쪽까지 기다리게 된다
-    """
-    return {
-        "explanation": get_region_explain(
-            body.gu, body.dong,
-            query=body.query or "",
-            weights=body.weights,
-            scores=body.scores,
-        )
-    }
-
-
-@app.post("/api/chat")
-def chat_api(body: ChatRequest):
-    """추천 결과에 대한 후속 질문에 답한다."""
-    return {
-        "answer": get_chat_answer(
-            body.question,
-            regions=body.regions,
-            weights=body.weights,
-            history=body.history,
-        )
-    }
 
 # ==========================================
-# 5. 프론트엔드 정적 서빙 라우트
+# 2. API 라우트: 예측 및 추천 수행
+# ==========================================
+
+from routers import admin, lifetype, recommend, likes, survey, auth
+
+app.include_router(recommend.router)
+app.include_router(lifetype.router)
+app.include_router(survey.router)
+app.include_router(admin.router)
+app.include_router(likes.router)
+app.include_router(auth.router)
+
+
+# ==========================================
+# 3. 프론트엔드 정적 서빙 라우트
 # ==========================================
 @app.get("/")
 def serve_index():
@@ -191,7 +75,7 @@ def serve_index():
 app.mount("/LH평면도", StaticFiles(directory=os.path.join(DATA_DIR, 'LH평면도')))
 
 # frontend 전체를 뿌린다. 맨 마지막에 둬야 위의 경로들을 가로채지 않는다
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))
+app.mount("/", NoCacheStaticFiles(directory=FRONTEND_DIR, html=True))
 
 
 

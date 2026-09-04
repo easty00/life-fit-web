@@ -44,6 +44,27 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  /* 이 줄이 없으면 마크가 글자와 안 맞는다.
+     line-height 가 normal 이면 글자 상자에 위아래 여백이 붙는데,
+     그 여백까지 포함해 가운데를 맞추므로 글자만 아래로 밀려 보인다 */
+  line-height: 1;
+}
+
+/* 집모양 아랫선을 글자 밑줄에 붙인다.
+   가운데 정렬이면 마크가 글자 상자보다 4px 씩 위아래로 삐져나오는데,
+   그만큼과 글자 밑선 여유를 합쳐 끌어올린다.
+   transform 이라 옆 글자 위치는 그대로다 */
+.ss-logo::before {
+  content: "";
+  flex: none;
+  width: 26px;
+  height: 26px;
+  transform: translateY(-4px);
+  background: var(--logo-mark) center / contain no-repeat;
 }
 
 .ss-logo i {                    /* LIFE 와 FIT 사이의 쉼표만 색을 다르게 */
@@ -139,7 +160,11 @@
 
 .search-box {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;            /* 태그가 늘어나면 다음 줄로 넘어간다 */
   gap: 8px;
+  min-height: 56px;
+  cursor: text;               /* 상자 아무 데나 눌러도 입력칸으로 간다는 신호 */
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -156,6 +181,7 @@
 
 #searchInput {
   flex: 1;                      /* 남는 공간을 다 차지 */
+  min-width: 120px;             /* 태그가 줄을 채워도 입력칸이 짜부라지지 않게 */
   border: none;
   outline: none;                /* 기본 파란 테두리 제거 */
   background: transparent;
@@ -164,7 +190,41 @@
   color: var(--text);
 }
 
+/* ### 고른 키워드 태그 ### */
+.tag-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 고른 게 없으면 빈 상자가 자리를 차지하지 않도록 */
+.tag-container:empty {
+  display: none;
+}
+
+.keyword-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.keyword-tag:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 #searchBtn {
+  margin-left: auto;            /* 태그가 늘어나도 버튼은 오른쪽 끝에 */
+  flex-shrink: 0;
   border: none;
   border-radius: 999px;
   padding: 12px 26px;
@@ -273,7 +333,7 @@
   transition: background 0.2s;
 }
 
-#topSearchBtn:hover { background: var(--amber); }
+#topSearchBtn:hover { background: var(--accent-fill); color: var(--accent-ink); }
 
 #topSearchBtn:disabled {
   background: var(--line-strong);
@@ -293,4 +353,246 @@
    그때는 우상단 🔍 버튼으로 검색 화면에 가면 된다 */
 @media (max-width: 1100px) {
   .top-search-wrap { display: none; }
+}
+
+
+/* =========================================================
+   1차 유형 판정 — 고른 개수 안내와 결과 카드
+   ========================================================= */
+
+.pick-count {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  /* 문구가 없어도 자리를 지켜 화면이 흔들리지 않게 한다 */
+  min-height: 17px;
+  transition: color 0.2s ease;
+}
+
+/* 최소 개수를 채우면 색이 바뀌어 "이제 눌러도 된다"를 알린다 */
+.pick-count.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 배경은 .coming-soon-backdrop(ui/menu.css)과 같은 검은 스크림을 쓴다.
+   밝은 색 스크림은 밤 모드에서 화면이 하얗게 뜬다 */
+#typeResult {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s;
+}
+
+/* 여는 클래스 이름은 저장소 관례를 따른다 (.menu/.auth/.reason 전부 .is-open) */
+#typeResult.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tr-card {
+  width: min(560px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 34px 32px 28px;
+  text-align: center;
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 22px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  transform: translateY(18px);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#typeResult.is-open .tr-card {
+  transform: translateY(0);
+}
+
+.tr-eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.tr-name {
+  margin: 8px 0 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.tr-desc {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tr-lines {
+  margin: 20px auto 0;
+  max-width: 440px;
+}
+
+.tr-line-row {
+  display: flex;
+  margin-top: 9px;
+}
+
+.tr-line {
+  display: inline-block;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+
+/* 키워드를 너무 적게 골라 유형이 안 잡혔을 때 */
+.tr-nodata {
+  margin: 22px 0 0;
+  padding: 14px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.tr-hint {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border-radius: 10px;
+}
+
+/* --- 어울리는 동네 2곳 --- */
+.tr-spots-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 26px 0 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.tr-spots-head span {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tr-spots-head em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.tr-spots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tr-spot {
+  overflow: hidden;
+  text-align: center;
+  background: var(--primary);
+  border: none;
+  border-radius: 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tr-spot:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+}
+
+.tr-spot-body {
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.tr-spot-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bg);
+}
+
+.tr-spot-blurb {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--bg);
+  opacity: 0.8;
+}
+
+/* --- 2차로 넘어가는 버튼 --- */
+.tr-cta {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.tr-cta p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tr-btn-main {
+  width: 100%;
+  padding: 13px;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--primary);
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.tr-btn-main:hover {
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+.tr-btn-sub {
+  margin-top: 10px;
+  padding: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .tr-card { padding: 26px 20px 22px; }
+  .tr-name { font-size: 25px; }
+  .tr-spots { grid-template-columns: 1fr; }
 }
