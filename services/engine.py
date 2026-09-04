@@ -10,11 +10,11 @@ import os
 import sys
 
 # 추천 엔진은 형제 폴더에 있다.
-#   Life-fit-main/
-#   ├── Life-Embed-jh/    ← 두뇌
-#   └── Life-Web/      ← 여기
+#   life-fit/
+#   ├── life-fit-embed/    ← 두뇌
+#   └── life-fit-web/      ← 여기
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'Life-Embed-jh'))
+EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'life-fit-embed'))
 sys.path.insert(0, EMBED_DIR)
 
 from app.core.db import add_like, remove_like, add_search_history, list_search_history, add_chat_history, list_chat_history

@@ -2,7 +2,7 @@
 
 서울 427개 행정동 중 라이프스타일에 맞는 동네를 추천하는 서비스의 화면·서버입니다.
 
-추천 계산과 LLM 호출은 형제 저장소 `Life-Embed-jh`가 담당합니다.
+추천 계산과 LLM 호출은 형제 저장소 `life-fit-embed`가 담당합니다.
 이 저장소는 요청을 받아 그쪽에 넘기고, 결과를 지도와 카드로 보여주는 역할만 합니다.
 
 서버는 FastAPI + uvicorn으로 돌아갑니다 (예전에는 Flask였습니다).
@@ -11,12 +11,12 @@
 
 ## 폴더 배치
 
-두 저장소를 **나란히** 두어야 합니다. 웹이 `../Life-Embed-jh`를 찾아 쓰기 때문입니다.
+두 저장소를 **나란히** 두어야 합니다. 웹이 `../life-fit-embed`를 찾아 쓰기 때문입니다.
 
 ```
-Life-fit-main/
-├── Life-Embed-jh/      추천 엔진 (DB, LLM, 파이프라인)
-└── Life-Web/           이 저장소 (화면, FastAPI 서버)
+life-fit/
+├── life-fit-embed/   추천 엔진 (DB, LLM, 파이프라인)
+└── life-fit-web/     이 저장소 (화면, FastAPI 서버)
 ```
 
 다음과 같이 파일을 구성한 것은 조원들이 스스로 만든 엔진을 유용하게 탈부착 하기 위한 목적입니다.
@@ -33,10 +33,10 @@ LangChain을 쓰든 OpenAI를 쓰든, 안에서 무엇을 하든 상관없습니
 ### 1. 폴더를 나란히 둡니다
 
 ```
-Life-fit-main/
-├── Life-Embed-jh/      기본 엔진
-├── my-engine/          내가 만든 엔진
-└── Life-Web/           이 저장소
+life-fit/
+├── life-fit-embed/   기본 엔진
+├── my-engine/        내가 만든 엔진
+└── life-fit-web/     이 저장소
 ```
 
 ### 2. 함수 두 개를 만듭니다
@@ -128,7 +128,7 @@ def recommend_by_weights(weights, top_k=5, housing=None):
 
 ```python
 # 기본 엔진
-EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'Life-Embed-jh'))
+EMBED_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'life-fit-embed'))
 sys.path.insert(0, EMBED_DIR)
 from app.features.pipeline_api import search, recommend_by_weights
 
@@ -168,7 +168,7 @@ if __name__ == "__main__":
 ENGINES = {}
 
 try:
-    sys.path.insert(0, os.path.abspath(os.path.join(BASE_DIR, '..', 'Life-Embed-jh')))
+    sys.path.insert(0, os.path.abspath(os.path.join(BASE_DIR, '..', 'life-fit-embed')))
     from app.features.pipeline_api import search as search_default
     ENGINES["default"] = search_default
 except ImportError:
@@ -213,18 +213,18 @@ except ImportError:
 py -m pip install fastapi uvicorn pydantic pandas numpy
 ```
 
-엔진 쪽 패키지도 필요합니다. `Life-Embed-jh`의 README를 참고하세요.
+엔진 쪽 패키지도 필요합니다. `life-fit-embed`의 README를 참고하세요.
 
 ### 2. 엔진 준비
 
-`Life-Embed-jh`에 아래 두 가지가 있어야 합니다.
+`life-fit-embed`에 아래 두 가지가 있어야 합니다.
 
 | 파일 | 설명 |
 |---|---|
 | `.env` | `ANTHROPIC_API_KEY=sk-ant-...` — 팀에서 따로 전달 |
 | `data/life.db` | 216MB. 깃에 없으므로 따로 전달받거나 직접 생성 |
 
-직접 만들려면 `Life-Embed-jh`에서:
+직접 만들려면 `life-fit-embed`에서:
 
 ```bash
 py -m pipeline.schema          # 표 생성 + 데이터 적재
@@ -288,10 +288,11 @@ LLM이 7개 지표(녹지·안전·교통·상권·의료·교육·문화) 가�
 ### 회원가입 설문으로 시작하기
 
 우측 상단 **로그인 → 회원가입 → 설문 시작하기**를 누르면 `signup.html` 의
-15문항 설문으로 갑니다. 제출하면 답을 persona 칸(추천 엔진의 `CHUNK_COLUMNS`)
-형태로 묶어 첫 화면으로 돌아온 뒤 곧바로 2차 추천을 돌립니다.
-
-아직 서버에 저장하지는 않습니다 — 아래 "아직 안 된 것" 참고.
+15문항 설문으로 갑니다. 제출하면 `POST /api/signup`으로 계정과 답변을 저장하고
+(persona 9칸 매핑은 서버가 `services/persona_type.py`로 다시 계산합니다 — 화면에
+보이는 요약과 별개), 첫 화면으로 돌아온 뒤 곧바로 2차 추천을 돌립니다. 이때 즉시
+추천 화면은 저장용 계산과 별도로 답변을 문장으로 이어 붙여 `/api/predict`의
+검색어(LLM) 경로로 보냅니다 — 아래 "아직 안 된 것" 참고.
 
 ### 슬라이더로 직접 조절하기
 
@@ -310,9 +311,10 @@ LLM이 7개 지표(녹지·안전·교통·상권·의료·교육·문화) 가�
 |---|---|
 | 오른쪽 목록 클릭 | 지도가 그 위치로 이동 |
 | **지도 핀 클릭** | 추천 사유 카드가 열림 |
-| 카드 안 "로드뷰" 탭 | 그 위치의 카카오 로드뷰 |
+| 카드 안 🤍 좋아요 | `anonId` 기준으로 좋아요 추가/취소 (로그인 전이면 익명 ID로 기록) |
+| 카드 안 "로드뷰" 탭 | 사용자가 가장 높게 준 지표(예: 의료)에 맞는 동네 안 시설을 카카오 키워드 검색으로 먼저 찾고, 그 위치 근방의 로드뷰를 보여줌. 못 찾으면 동 중심 좌표로 대체 |
 | 오른쪽 위 🔍 | 검색 화면으로 돌아감 |
-| 오른쪽 위 ☰ | 메뉴(로그인 등, 개발용 임시 구현) |
+| 오른쪽 위 ☰ | 메뉴(로그인/회원가입, 검색·대화 기록, 마이페이지) |
 | 화면 아래 💬 | 결과에 대해 추가로 물어보는 채팅 패널 |
 
 추천 사유 카드는 사용자가 설정한 기대 수준과 그 동네의 실제 수준을 비교해
@@ -377,6 +379,12 @@ TOP 5를 뽑아 봅니다), **비슷한 회원**(페르소나 벡터로 이웃�
 | POST | `/api/region/explain` | 행정동 하나의 설명 | ✓ |
 | POST | `/api/chat` | 결과에 대한 후속 질문 | ✓ |
 | GET | `/api/regions/gudong` | 구 → 동 목록 (25개 구 / 427개 동) | ✗ |
+| POST | `/api/login` | 로그인 (성공하면 `customerId`만 반환) | ✗ |
+| GET | `/api/check-id` | 아이디 중복확인 | ✗ |
+| POST | `/api/signup` | 회원가입 — 계정 생성 + 기본정보·7지표·persona 9칸 적재까지 한 번에 | ✗ |
+| GET | `/api/auth/me` | 로그인한 회원 기본정보 (마이페이지) | ✗ |
+| POST·DELETE | `/api/likes` | 지도 핀의 좋아요 추가/취소 | ✗ |
+| GET | `/api/history` | 검색·대화 기록 조회 | ✗ |
 | GET | `/api/admin/summary` | 대시보드 집계 한 덩어리 (카운트 + 차트 + 최근 수정) | ✗ |
 | GET | `/api/admin/ready` | DB·캐시·쓰기 스위치 상태 | ✗ |
 | GET | `/api/admin/logs` | 관리자 수정 이력 (`admin_log` 표) | ✗ |
@@ -422,24 +430,34 @@ TOP 5를 뽑아 봅니다), **비슷한 회원**(페르소나 벡터로 이웃�
 ## 폴더 구조
 
 ```
-Life-Web/
+life-fit-web/
 ├── main.py            FastAPI 앱 설정 + 정적 파일 서빙. 라우트는 routers/ 에 있다
 ├── routers/           API 라우트
 │   ├── recommend.py     /api/predict · /api/region · /api/region/explain
 │   │                     /api/chat · /api/regions/gudong
 │   ├── lifetype.py      /api/lifetype · /api/lifetype/keywords  (1차 유형 판정)
+│   ├── survey.py        /api/survey  (설문 → 규칙 기반 축·가중치 → 추천.
+│   │                     첫 화면 즉시 추천 경로는 아직 안 씀, 아래 참고)
+│   ├── likes.py         /api/likes  (좋아요 추가/취소)
+│   ├── auth.py          /api/login · /api/check-id · /api/signup · /api/auth/me
 │   └── admin.py         /api/admin/*  (대시보드 집계 · 회원·행정동 조회/수정
 │                         · 상태 · 이력 · 캐시. 토큰 필요)
 ├── services/          기능별 분리
-│   ├── coords.py        행정동 좌표 조회
-│   ├── engine.py        엔진 호출 + 한↔영 키 변환 + 시설 정보 조회
-│   ├── floorplan.py     LH 평면도 선택
-│   ├── lifetype.py      1차 유형 판정 (키워드 → 축 점수 → 유형·가중치). LLM 안 씀
-│   └── typespot.py      1차 유형에 어울리는 동네 2곳 고르기
+│   ├── coords.py         행정동 좌표 조회
+│   ├── engine.py         엔진 호출 + 한↔영 키 변환 + 시설 정보 조회
+│   ├── floorplan.py      LH 평면도 선택
+│   ├── lifetype.py       1차 유형 판정 (키워드 → 축 점수 → 유형·가중치). LLM 안 씀
+│   ├── persona_type.py   2차(서술형 설문) 유형 판정 + `answers_to_persona()`로
+│   │                      persona 9칸 매핑(/api/signup이 씀). lifetype.py의 축·유형
+│   │                      표를 그대로 가져다 씀 — 따로 안 베낌
+│   └── typespot.py       1차 유형에 어울리는 동네 2곳 고르기
 ├── frontend/           빌드 단계 없음. index.html이 main.js 하나만 불러오고
-│   │                    나머지는 ES 모듈 import로 연결됨
+│   │                    나머지는 ES 모듈 import로 연결됨.
+│   │                    (`frontend/script.js`, `frontend/search.js`는 예전 구조의
+│   │                    잔재로 index.html이 부르지 않음 — 고칠 땐 `ui/` 안쪽 파일인지 확인)
 │   ├── index.html
-│   ├── signup.html       회원가입 라이프스타일 설문 15문항.
+│   ├── signup.html       회원가입 라이프스타일 설문 15문항. `<script type="module">`로
+│   │                     lib/api.js의 signup()을 불러 서버에 실제로 저장함.
 │   │                     admin.html 처럼 HTML+CSS+JS 일체형 (공유 코드 없음)
 │   ├── admin.html        관리자 페이지. 역시 일체형. 대시보드 · 회원 ·
 │   │                     행정동 · 시스템 네 화면 + 라이트/다크 테마.
@@ -448,8 +466,10 @@ Life-Web/
 │   ├── style.css         공용 스타일(테마, 좌측 컨트롤 패널 등)
 │   ├── search.css        첫 검색 화면 + 1차 유형 카드 + 결과 화면 상단 검색바
 │   ├── lib/
-│   │   ├── api.js          서버 fetch 호출 모음
-│   │   ├── state.js        화면 간 공유 상태(마지막 결과·검색어·1차 유형)
+│   │   ├── api.js          서버 fetch 호출 모음(로그인·회원가입·좋아요·기록 포함)
+│   │   ├── state.js        화면 간 공유 상태(마지막 결과·검색어·1차 유형).
+│   │   │                    `getAnonId()`가 비로그인 익명 ID와 로그인 후 customerId를
+│   │   │                    같은 자리(`localStorage`의 `lf-anon`)에서 돌려줌
 │   │   └── format.js       문자열 다듬기 순수 함수
 │   └── ui/              화면 단위 JS + 그중 큰 화면은 짝이 되는 CSS
 │       ├── search.js         첫 검색 화면 · 키워드 태그 · 상단 검색바
@@ -457,9 +477,12 @@ Life-Web/
 │       ├── deal.js           거래유형 세그먼트 · 금액 슬라이더
 │       ├── map.js            카카오 지도 초기화 · 마커
 │       ├── result.js/.css    AI 분석 실행 · 결과 렌더링 · TOP5 목록
-│       ├── reason.js/.css    지도 핀 클릭 시 추천 사유 모달 · 레이더 차트
+│       ├── reason.js/.css    지도 핀 클릭 시 추천 사유 모달 · 레이더 차트 ·
+│       │                      좋아요 버튼 · 선호 시설 기반 로드뷰
 │       ├── chat.js/.css      결과 화면 채팅 패널
-│       └── menu.js/.css      우측 상단 메뉴 패널 · 로그인 모달
+│       ├── history.js        메뉴 > 검색·대화 기록 화면
+│       ├── mypage.js         마이페이지 (로그인한 회원 기본정보)
+│       └── menu.js/.css      우측 상단 메뉴 패널 · 로그인/회원가입 모달
 └── data/
     ├── 동_좌표.csv                    427개 행정동 위경도
     ├── 0. 한국토지주택공사...csv        평면도 목록
@@ -471,7 +494,7 @@ Life-Web/
 (`아파트_전세_보증금` 등, 칸 이름 규칙은 엔진의 `app/engine/housing.py` `DEAL_COLUMNS` 참고).
 따로 열 파일이 없습니다.
 
-> `services/price.py` 는 없습니다. 예산 감점은 엔진(`Life-Embed-jh`)이
+> `services/price.py` 는 없습니다. 예산 감점은 엔진(`life-fit-embed`)이
 > `search(housing_override=…)` 안에서 처리합니다. 예전 `price.py` 를 되살리면
 > **예산이 두 번 적용되어 오류 없이 결과가 틀어집니다.**
 
@@ -480,10 +503,10 @@ Life-Web/
 ## 자주 나는 문제
 
 **`ModuleNotFoundError: No module named 'app'`**
-→ `Life-Embed-jh`가 형제 폴더에 있는지, 폴더 이름이 정확한지 확인하세요.
+→ `life-fit-embed`가 형제 폴더에 있는지, 폴더 이름이 정확한지 확인하세요.
 
 **`RuntimeError: API 키가 없다`**
-→ `Life-Embed-jh/.env` 파일이 있는지 확인하세요. 웹 쪽이 아니라 엔진 쪽입니다.
+→ `life-fit-embed/.env` 파일이 있는지 확인하세요. 웹 쪽이 아니라 엔진 쪽입니다.
 
 **첫 검색이 10초 넘게 걸림**
 → 정상입니다. 서버가 벡터 22,500개를 처음 불러오는 시간입니다.
@@ -493,9 +516,9 @@ Life-Web/
 → 카카오 개발자 콘솔에 `http://127.0.0.1:5000`을 등록했는지 확인하세요.
 
 **`file is not a database`**
-→ `Life-Embed-jh/data/life.db`가 216MB인지 확인하세요.
+→ `life-fit-embed/data/life.db`가 216MB인지 확인하세요.
    133바이트 정도로 작으면 Git LFS 포인터 텍스트 파일만 받아진 상태입니다.
-   `Life-Embed-jh` 폴더에서 `git lfs checkout data/life.db`(이미 받아둔 LFS
+   `life-fit-embed` 폴더에서 `git lfs checkout data/life.db`(이미 받아둔 LFS
    객체를 파일로 풀어쓰기만 함, 네트워크 불필요)나 `git lfs pull`(새로 내려받기)로
    해결하세요.
 
@@ -505,51 +528,49 @@ Life-Web/
 
 - LH 평면도를 가구원수 기준으로 추천 (지금은 면적만 기준)
 - 폴백 표시 (`fallback`이 지금은 항상 `False`로 고정 — 실제 폴백 감지 미구현)
-- 실제 로그인/회원가입 API (마이페이지·검색 기록 저장·좋아요 등은 전부
-  "준비 중" 안내만 뜸)
+- 첫 화면의 **즉시 추천** 경로(1차 유형 → "내게 맞는 동네 5곳 보기")는 아직
+  `/api/survey`를 쓰지 않고 `/api/predict`의 LLM 검색어 경로로 우회합니다.
+  회원가입 **저장** 경로(`/api/signup`)만 규칙 기반 계산으로 옮겨져 있습니다 — 아래 참고.
 
-### 회원가입 설문 → 고객 DB 적재 (다음 큰 작업)
+### 회원가입 설문 → 고객 DB 적재 — 완료됨
 
-`signup.html` 이 받은 답은 지금 **추천에만 쓰이고 저장되지 않습니다.**
-저장까지 붙이려면 아래가 필요합니다.
+`signup.html`이 받은 답은 이제 `POST /api/signup`(`routers/auth.py`)으로 저장됩니다.
 
-**1. 회원가입 폼** — 이름·성별·나이·연락처·거주지/직장 구·동.
-`Life-Embed-jh/data/customers_v2.csv` 의 칸과 1:1로 맞습니다.
-구·동 드롭다운은 `GET /api/regions/gudong` 을 쓰세요 (프론트에 427개를
-하드코딩하면 `data/동_좌표.csv` 와 두 벌이 되어 어긋납니다).
-카카오 로그인을 붙이더라도 `city`/`city_dong`/`work_city`/`work_dong` 은
-카카오가 주지 않으므로 이 부분은 그대로 필요합니다.
+- **회원가입 폼** — 이름·성별·나이·연락처·거주지/직장 구·동. 구·동 드롭다운은
+  `GET /api/regions/gudong`을 씁니다(427개를 프론트에 하드코딩하지 않음).
+- **가중치·persona 계산** — `services/persona_type.py`의 `profile()`이 7지표 가중치를,
+  `answers_to_persona()`가 persona 9칸을 만듭니다. 둘 다 `routers/auth.py`의
+  `do_signup()`이 호출해 한 요청 안에서 처리합니다.
+- **엔진 쪽 적재** — `services.engine.signup()` → 엔진의 `auth.signup()`(내부적으로
+  `create_member()`를 씀)이 customer/preferences/persona 3계층을 한 번에 씁니다.
 
-**2. `POST /api/signup`** — 저장은 `services/engine.py` 를 통해서만 합니다
-(엔진을 아는 파일은 그 하나뿐이라는 규칙).
-
-**3. 엔진 쪽 적재** — persona 9칸 → `resync_member()` 로 벡터 생성 →
-`find_similar_members()` + `blend()` 로 7지표 도출 → `user_preferences.csv`
-형태로 저장. `update_member()` 가 이미 이 3계층을 다룹니다.
+로그인은 세션·쿠키 없이 `customerId`만 돌려주고, 프론트가 이를 익명 ID 자리
+(`localStorage`의 `lf-anon`)에 그대로 덮어써 좋아요·기록을 로그인 회원 것으로 잇습니다.
 
 ### 그 전에 확인해야 할 것
 
 **설문 답변 최소 길이.** 지금은 문항당 5자입니다. 그런데 엔진의
 `MIN_LENGTH = 20`(`app/core/config.py`)보다 짧은 청크는 **버려집니다.**
-지금 경로(설문 → 자연어 → `/api/predict`)는 청킹을 안 거쳐서 문제가 없지만,
-persona 로 **저장**하는 순간 걸립니다.
+`services/persona_type.py`의 `answers_to_persona()`가 이미 **안전한 실패**로
+막아 두었습니다 — 칸을 합쳐도 20자 미만이면 그 칸을 아예 안 보내고
+(`create_member()`가 "짧다"며 가입 자체를 막는 걸 방지), 나머지 칸으로만
+추천이 돌아갑니다. 다만 이건 임시 조치입니다 — 최소 길이 자체가 여전히
+추측(5자)이라 짧은 답이 계속 버려집니다.
 
 기존 회원 900개 청크(100명 × 9칸)의 실측 분포는 **최소 55자 / 중앙 138자 /
-최대 237자, 20자 미만 0개** 입니다. 짧은 persona 가 통과하면
-`find_similar_members()` 가 엉뚱한 이웃을 뽑고 **그들의 7지표를 신규 회원이
-물려받습니다** — 오류 없이 조용히 틀립니다.
+최대 237자, 20자 미만 0개** 입니다. (통과했다면) 짧은 persona 가
+`find_similar_members()` 에서 엉뚱한 이웃을 뽑고 **그들의 7지표를 신규 회원이
+물려받는** 문제를 막기 위한 값입니다 — 오류 없이 조용히 틀리는 종류라 위험합니다.
 
 - `MIN_LENGTH` 를 낮추지 마세요. `make_chunks()` 는 지식베이스(`chunk_kb.py`)와
   공유되므로 설문뿐 아니라 427개 동 청킹까지 바뀝니다.
-- 대신 입력 최소 길이를 올리고, 칸 합산 후에도 20자 미만이면 그 칸을 비웁니다
-  (나머지 칸으로 추천이 돌아갑니다 — 안전한 실패).
 - LLM 정제를 넣는다면 **"짧은 답을 늘리는" 용도가 아니라 "충분한 답을 기존
   데이터 문체에 맞추는"** 용도여야 합니다. 5자를 정보 추가 없이 20자로 만들 수
   없고, 억지로 늘리면 환각이 그대로 DB에 남습니다.
 
-**착수 전 실험** — 기존 100명이 정답지입니다. 기존 persona 를 5/10/15자로
+**아직 안 한 실험** — 기존 100명이 정답지입니다. 기존 persona 를 5/10/15자로
 요약 → LLM 복원 → 복원본에서 도출한 7지표를 원래 `user_preferences.csv` 와
-비교하면 최소 길이를 추측이 아니라 숫자로 정할 수 있습니다.
+비교하면 문항당 최소 길이(지금 5자)를 추측이 아니라 숫자로 정할 수 있습니다.
 
 ### 설문이 아직 못 채우는 persona 칸
 

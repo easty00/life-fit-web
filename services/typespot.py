@@ -39,16 +39,16 @@ def _find(*names):
     """
     파일을 여러 후보 폴더에서 찾는다.
 
-    life.db 는 Life-Web/data 에 있을 수도 있고,
-    옆 저장소인 Life-Embed-jh/data 에 있을 수도 있다.
+    life.db 는 life-fit-web/data 에 있을 수도 있고,
+    옆 저장소인 life-fit-embed/data 에 있을 수도 있다.
     둘 중 어디에 두든 돌아가야 팀원마다 폴더 구조가 달라도 안 깨진다.
     """
-    parent = os.path.dirname(BASE_DIR)          # life-fit-pj
+    parent = os.path.dirname(BASE_DIR)          # life-fit
     cands = [DATA_DIR]
-    # 형제 폴더 중 Life-Embed 로 시작하는 것들
+    # 형제 폴더 중 이름에 "embed"가 들어간 것들
     try:
         for d in sorted(os.listdir(parent)):
-            if d.lower().startswith("life-embed"):
+            if "embed" in d.lower():
                 cands.append(os.path.join(parent, d, "data"))
     except OSError:
         pass
