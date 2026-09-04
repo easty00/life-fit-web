@@ -4,6 +4,16 @@ let map = null;
 let currentMarkers = []; // 지도 위의 마커 및 뱃지를 관리하는 배열
 let geocoder = null;    // 카카오 주소-좌표 변환 객체
 
+// 조건별 검색 키워드 정의
+const CONDITION_KEYWORDS = {
+  "녹지": "공원",
+  "안전": "경찰서",
+  "교통": "지하철역",
+  "상권": "대형마트",
+  "의료": "종합병원",
+  "교육": "도서관",
+  "문화": "문화센터"
+};
 
 // 페이지 로드 시 카카오 지도 초기화
 document.addEventListener('DOMContentLoaded', () => {
@@ -86,8 +96,6 @@ function addMarkerAndOverlay(item, latLng, bounds, weights) {
   });
 
   // 핀을 누르면 추천 사유 패널이 열린다.
-  // 오른쪽 목록 클릭은 지도 이동만 하고 패널을 열지 않는다 —
-  // 훑어보는 것과 자세히 보려는 것은 다른 의도이기 때문이다
   kakao.maps.event.addListener(marker, "click", () => {
     openReasonModal(item, weights);
   });
@@ -136,4 +144,53 @@ export function panToRegion(item) {
       }
     });
   }
+}
+
+
+/** 조건에 따라 로드뷰 시선을 해당 시설 방향으로 맞추는 함수 */
+export function updateRoadviewByCondition(lat, lng, topCondition) {
+  var targetKeyword = CONDITION_KEYWORDS[topCondition] || "공원";
+  var currentPos = new kakao.maps.LatLng(lat, lng);
+
+  var rvContainer = document.getElementById('roadview'); // 로드뷰 DOM
+  if (!rvContainer) return;
+
+  var rv = new kakao.maps.Roadview(rvContainer);
+  var rc = new kakao.maps.RoadviewClient();
+
+  rc.getNearestPanoId(currentPos, 100, function(panoId) {
+    if (!panoId) return;
+    rv.setPanoId(panoId, currentPos);
+
+    var ps = new kakao.maps.services.Places();
+    ps.keywordSearch(targetKeyword, function(data, status) {
+      var angle = 0;
+      if (status === kakao.maps.services.Status.OK && data.length > 0) {
+        var facilityPos = new kakao.maps.LatLng(data[0].y, data[0].x);
+        angle = calculateAngle(currentPos, facilityPos);
+      }
+
+      // 비동기 로딩 타이밍 문제를 잡기 위해 init 이벤트 리스너 내부에서 뷰포인트 조준
+      kakao.maps.event.addListener(rv, 'init', function() {
+        rv.setViewpoint({ pan: angle, tilt: 0, zoom: 0 });
+      });
+      
+      rv.setViewpoint({ pan: angle, tilt: 0, zoom: 0 });
+    }, { location: currentPos, radius: 1000 });
+  });
+}
+
+
+// 두 좌표 사이의 각도를 구하는 헬퍼 함수
+function calculateAngle(pos1, pos2) {
+  var lat1 = pos1.getLat() * Math.PI / 180;
+  var lon1 = pos1.getLng() * Math.PI / 180;
+  var lat2 = pos2.getLat() * Math.PI / 180;
+  var lon2 = pos2.getLng() * Math.PI / 180;
+
+  var y = Math.sin(lon2 - lon1) * Math.cos(lat2);
+  var x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1);
+  var brng = Math.atan2(y, x) * 180 / Math.PI;
+  
+  return (brng + 360) % 360;
 }

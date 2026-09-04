@@ -7,7 +7,7 @@
 .reason-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9500;                 /* 검색 화면(9000)보다 위 */
+  z-index: 9500;             /* 검색 화면(9000)보다 위 */
   background: rgba(30, 26, 22, 0.45);
   display: flex;
   align-items: center;
@@ -279,8 +279,8 @@
 
 .rc-roadview {
   width: 100%;
-  height: 220px;
-  border-radius: 10px;
+  height: 320px; /* 높이 320px로 수정 완료 */
+  border-radius: 8px; /* 모서리 부드럽게 조정 */
   overflow: hidden;
   background: var(--card);
 }

@@ -124,3 +124,52 @@ if __name__ == "__main__":
     print(e[:120])
     print()
     print(get_facilities("노원구", "중계1동")["counts"])
+    
+    # 선호 지표별로 매칭할 시설 카테고리 또는 이름 키워드 정의
+PREF_TO_FACILITY_KEYWORD = {
+    '녹지': ['공원', '근린공원', '어린이공원', '숲'],
+    '교통': ['지하철', '역', '환승센터', '버스터미널'],
+    '의료': ['병원', '종합병원', '의원', '보건소'],
+    '교육': ['학교', '고등학교', '중학교', '초등학교', '학원'],
+    '문화': ['도서관', '문화센터', '박물관', '미술관', '공연장'],
+    '상권': ['백화점', '마트', '쇼핑몰', '시장'],
+    '안전': ['파출소', '경찰서', '119안전센터', '소방서']
+}
+
+def find_best_facility_coords(gu, dong, top_pref_kor):
+    """해당 동의 시설 중에서 사용자 선호도(top_pref_kor)에 가장 잘 맞는 시설의 좌표를 찾는다."""
+    keywords = PREF_TO_FACILITY_KEYWORD.get(top_pref_kor, [])
+    if not keywords:
+        return None, None
+
+    try:
+        items = facilities(gu, dong, limit=20)
+        if not items:
+            return None, None
+            
+        for item in items:
+            # item이 문자열일 경우와 딕셔너리일 경우를 모두 안전하게 처리
+            if isinstance(item, str):
+                name = item
+                category = ""
+                lat, lng = None, None
+            elif isinstance(item, dict):
+                name = item.get('name', '') or ''
+                category = item.get('category', '') or ''
+                lat = item.get('lat') or item.get('latitude')
+                lng = item.get('lng') or item.get('longitude')
+            else:
+                continue
+            
+            # 시설 이름이나 카테고리에 키워드가 포함되어 있는지 확인
+            for kw in keywords:
+                if kw in name or kw in category:
+                    if lat and lng:
+                        try:
+                            return float(lat), float(lng)
+                        except (ValueError, TypeError):
+                            continue
+    except Exception as e:
+        print(f"시설 좌표 조회 중 오류 발생: {e}")
+        
+    return None, None
