@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from services.coords import COORDS, lookup_coords
 from services.engine import (
     KEY_MAP, get_regions, get_facilities, get_region_explain, get_chat_answer,
-    save_search, save_chat, get_history,
+    save_search, save_chat, get_history, find_best_facility_coords,
 )
 from services.floorplan import find_floorplan
 
@@ -113,11 +113,22 @@ def predict(body: PredictRequest):
 
     weights, regions, explanation, used_housing = get_regions(
         prefs, weights_override=fixed_weights)
-    
+
+    # 사용자가 가장 높게 준 선호도 항목 (예: '녹지'). 1위 동네의 로드뷰/핀 좌표를
+    # 동 중심이 아니라 그 선호도에 맞는 시설(공원, 지하철 등) 위치로 잡는 데 쓴다
+    top_pref_kor = max(weights, key=weights.get) if weights else None
+    top_pref_score = weights.get(top_pref_kor, 3.0) if top_pref_kor else 3.0
+
     top_regions = []
     for idx, r in enumerate(regions):
         gu, dong = r["name"].split(" ", 1)
-        lat, lng = lookup_coords(gu, dong)
+
+        lat, lng = None, None
+        # 1위 동네이면서 사용자가 해당 선호도에 4점 이상을 줬을 때만 맞춤형 시설 좌표 탐색
+        if idx == 0 and top_pref_score >= 4.0 and top_pref_kor:
+            lat, lng = find_best_facility_coords(gu, dong, top_pref_kor)
+        if not lat or not lng:
+            lat, lng = lookup_coords(gu, dong)
 
         top_regions.append({
             "rank": idx + 1,

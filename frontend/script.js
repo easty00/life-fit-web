@@ -38,25 +38,38 @@ function initKakaoMap() {
 }
 
 // 2. [AI 분석 실행] 버튼 클릭 시 실행되는 메인 함수
-async function runSimulation() {
-  const loadingEl = document.getElementById('loading');
-  if (loadingEl) loadingEl.style.display = 'block';
+
 
   // index.html의 입력값들을 수집
-  const payload = {
-    bldgType: document.getElementById('bldgType')?.value || "1",
-    area: document.getElementById('area')?.value || 59,
-    builtYear: document.getElementById('builtYear')?.value || 2015,
-    greenery: document.getElementById('greenery')?.value || 3,
-    safety: document.getElementById('safety')?.value || 3,
-    transport: document.getElementById('transport')?.value || 3,
-    commercial: document.getElementById('commercial')?.value || 3,
-    medical: document.getElementById('medical')?.value || 3,
-    education: document.getElementById('education')?.value || 3,
-    culture: document.getElementById('culture')?.value || 3,
-  };
+async function runSimulation() {
+  const loadingEl = document.getElementById('loading');
+  // 분석 버튼 요소를 가져온다 (버튼 아이디가 다르다면 id를 맞춰줘)
+  const submitBtn = document.getElementById('submitBtn') || document.querySelector('button[onclick*="runSimulation"]');
+
+  // 이미 분석 중이면 중복 실행 방지
+  if (submitBtn && submitBtn.disabled) return;
 
   try {
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.style.opacity = '0.6';
+    }
+    if (loadingEl) loadingEl.style.display = 'block';
+
+    // index.html의 입력값들을 수집
+    const payload = {
+      bldgType: document.getElementById('bldgType')?.value || "1",
+      area: document.getElementById('area')?.value || 59,
+      builtYear: document.getElementById('builtYear')?.value || 2015,
+      greenery: document.getElementById('greenery')?.value || 3,
+      safety: document.getElementById('safety')?.value || 3,
+      transport: document.getElementById('transport')?.value || 3,
+      commercial: document.getElementById('commercial')?.value || 3,
+      medical: document.getElementById('medical')?.value || 3,
+      education: document.getElementById('education')?.value || 3,
+      culture: document.getElementById('culture')?.value || 3,
+    };
+
     // API 주소는 상대 경로로. localhost 고정이면 배포할 때 못 쓴다
     const response = await fetch('/api/predict', {
       method: 'POST',
@@ -73,6 +86,10 @@ async function runSimulation() {
     alert("AI 분석 실행 중 오류가 발생했습니다. 백엔드 서버 상태를 확인해 주세요.");
   } finally {
     if (loadingEl) loadingEl.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.style.opacity = '1';
+    }
   }
 }
 
@@ -484,8 +501,13 @@ function buildReasonCard(item, weights) {
 
 
 const FACILITY_EMOJI = {
-  "문화시설": "🎨", "의료기관": "🏥", "학원": "📚",
-  "공원": "🌳", "점포": "🏪",
+  "culture": "🎨", 
+  "medical": "🏥", 
+  "education": "📚",
+  "greenery": "🌳",   // ← 백엔드가 보내주는 영문 키 'greenery' 매핑 추가!
+  "공원": "🌳", 
+  "녹지": "🌳",
+  "commercial": "🏪"
 };
 
 function buildFacilityHtml(data) {

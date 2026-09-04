@@ -49,7 +49,7 @@ export function openReasonModal(item, weights) {
   document.body.style.overflow = "hidden";     // 뒤 화면 스크롤 잠금
   el.querySelector(".reason-close").focus();
 
-  bindReasonTabs(el, item);
+  bindReasonTabs(el, item, weights);
   bindLikeButton(el, item);
 
   // 카드가 화면에 붙은 뒤에 그려야 canvas 크기가 잡힌다
@@ -140,8 +140,24 @@ function bindLikeButton(el, item) {
 }
 
 
+/** 가장 점수가 높은 조건 카테고리를 찾아 반환한다 */
+function getTopCondition(weights) {
+  let topCondition = "녹지";
+  let maxVal = -1;
+  if (!weights) return topCondition;
+
+  for (const [key, val] of Object.entries(weights)) {
+    if (val > maxVal) {
+      maxVal = val;
+      topCondition = key;
+    }
+  }
+  return topCondition;
+}
+
+
 /** 탭 버튼 클릭에 맞춰 패널을 바꿔 보여준다 */
-function bindReasonTabs(el, item) {
+function bindReasonTabs(el, item, weights) {
   el.querySelectorAll(".rc-tab-head").forEach((head) => {
     head.addEventListener("click", () => {
       const name = head.dataset.tab;
@@ -151,40 +167,67 @@ function bindReasonTabs(el, item) {
       el.querySelectorAll(".rc-tab-panel")
         .forEach((p) => p.classList.toggle("is-active", p.dataset.tabPanel === name));
 
-      if (name === "roadview") initRoadview(item);
+      if (name === "roadview") {
+        initRoadview(item, weights);
+      }
     });
   });
 }
 
 
-// 모달을 새로 열 때마다 buildReasonCard()가 #rcRoadview 를 완전히 새로 만들기 때문에,
-// 이전 모달에서 만든 Roadview 인스턴스는 더 이상 쓸 수 있는 DOM에 붙어있지 않다.
-// closeReasonModal()에서 null 로 되돌려야 다음 모달에서 다시 초기화된다
 let roadviewInstance = null;
 
-/** 로드뷰 탭을 처음 열 때만 실행된다(지연 초기화) — 숨겨진 상태에서 만들면 지도가 깨진다 */
-function initRoadview(item) {
-  if (roadviewInstance) return;
-
+/** 제일 우선시된 조건(녹지=공원, 의료=병원 등)의 시설 위치를 찾아 로드뷰를 띄운다 */
+function initRoadview(item, weights) {
   const container = document.getElementById("rcRoadview");
   if (!container || typeof kakao === "undefined") return;
 
-  const position = new kakao.maps.LatLng(item.lat, item.lng);
-  const client = new kakao.maps.RoadviewClient();
+  const topCond = getTopCondition(weights);
+  const { dong } = splitRegionName(item.name);
 
-  // 반경 50m 안에서 가장 가까운 로드뷰 파노라마를 찾는다
-  client.getNearestPanoId(position, 50, (panoId) => {
-    if (!panoId) {
-      container.innerHTML = "<div class='rc-empty'>이 위치는 로드뷰를 지원하지 않아요.</div>";
-      return;
+  // 조건별 검색 키워드 매핑
+  const categoryMap = {
+    "녹지": "공원",
+    "의료": "병원",
+    "교통": "지하철역",
+    "상권": "마트",
+    "교육": "학교",
+    "문화": "문화시설",
+    "안전": "파출소"
+  };
+
+  const targetKeyword = `${dong} ${categoryMap[topCond] || "공원"}`;
+  const ps = new kakao.maps.services.Places();
+
+  // 동네 이름 + 대표 시설 검색 (예: "사당동 공원")
+  ps.keywordSearch(targetKeyword, (data, status) => {
+    let targetLat = item.lat;
+    let targetLng = item.lng;
+
+    // 해당 동네에 조건 관련 시설이 검색되면 그 위치 좌표로 교체
+    if (status === kakao.maps.services.Status.OK && data.length > 0) {
+      targetLat = parseFloat(data[0].y);
+      targetLng = parseFloat(data[0].x);
     }
+
+    const position = new kakao.maps.LatLng(targetLat, targetLng);
     roadviewInstance = new kakao.maps.Roadview(container);
-    roadviewInstance.setPanoId(panoId, position);
+    const client = new kakao.maps.RoadviewClient();
+
+    // 시설 좌표 기준 반경 100m 내 가장 가까운 로드뷰 파노라마 조회
+    client.getNearestPanoId(position, 100, (panoId) => {
+      if (!panoId) {
+        container.innerHTML = `<div class='rc-empty'>${dong} 주변 ${topCond} 관련 로드뷰를 찾지 못했어요.</div>`;
+        return;
+      }
+      roadviewInstance.setPanoId(panoId, position);
+      setTimeout(() => {
+        if (roadviewInstance) roadviewInstance.relayout();
+      }, 150);
+    });
   });
 }
 
-
-// 카드내용
 
 /** 지표별 판단을 계산한다. 카드와 레이더 차트가 같은 값을 쓴다 */
 function buildRows(item, weights) {
@@ -214,7 +257,6 @@ function buildReasonCard(item, weights) {
   const rows = buildRows(item, weights);
   
   const short = rows.filter((r) => r.gap < 0);
-  // 기대보다 얼마나 넉넉한지를 먼저 보고, 같으면 중요하게 본 순
   const strong = rows
     .filter((r) => r.gap > 0)
     .sort((a, b) => (b.gap - a.gap) || (b.want - a.want) || (b.pct - a.pct));
@@ -250,7 +292,6 @@ function buildReasonCard(item, weights) {
 
       <div class="rc-chart"><canvas id="rcRadar"></canvas></div>
 
-      <!-- LLM 설명이 채워지는 자리. 시설보다 오래 걸린다 -->
       <div class="rc-llm" id="rcLlm"></div>
 
       <div class="rc-tabs">
@@ -265,7 +306,6 @@ function buildReasonCard(item, weights) {
           <div class="rc-rows">${rowsHtml}</div>
         </div>
 
-        <!-- 시설 정보가 비동기로 채워지는 자리. id 는 loadFacilities()가 그대로 찾아 쓴다 -->
         <div class="rc-tab-panel" data-tab-panel="living" id="rcFacility">
           <div class="rc-loading">이 동네를 살펴보는 중...</div>
         </div>
@@ -285,7 +325,6 @@ function buildReasonCard(item, weights) {
 }
 
 
-/** 만원 단위 숫자를 "5억 8,000만원" 형태로 바꾼다 */
 function fmtWon(man) {
   if (man == null) return null;
   if (man >= 10000) {
@@ -296,20 +335,13 @@ function fmtWon(man) {
   return `${Math.round(man).toLocaleString()}만원`;
 }
 
-/** "주변 시세" 탭 내용을 만든다.
- *
- * item.price 는 main.py 가 엔진(Life-Embed-jh)의 attach_price() 결과를
- * 그대로 실어 보낸 것 — 사용자가 건물유형·거래유형·예산을 하나라도 안
- * 골랐으면(예: "건물·거래유형 고려안함") housing 조건 자체가 없어서
- * null 이다(준비 중이 아니라 조건을 안 골랐다는 뜻이라 문구를 구분한다)
- */
+
 function buildPriceHtml(item) {
   const p = item.price;
   if (!p) {
     return `<div class="rc-empty">건물유형·거래유형·희망 가격을 고르면 이 동네 시세를 볼 수 있어요.</div>`;
   }
 
-  // 매매·전세는 "예산" 하나(중앙값)뿐이고, 월세는 "예산"(월세)과 "보증금" 둘 다 있다
   const rows = p.거래유형 === "월세"
     ? [["보증금", fmtWon(p.보증금)], ["월 임대료", fmtWon(p.예산)]]
     : [[p.거래유형 === "매매" ? "매매가" : "전세 보증금", fmtWon(p.예산)]];
@@ -327,14 +359,10 @@ function buildPriceHtml(item) {
       </div>`)
     .join("");
 
-  // 일치도 = 희망 가격과 얼마나 가까운지 0~100점(100이면 정확히 일치,
-  // 0이면 tolerance 30% 밖). 표본이 너무 적어 계산을 못 한 동네는 null
   const fitNote = p.일치도 != null
     ? `<div class="rc-fac-names">희망 가격과의 일치도 ${p.일치도}점</div>`
     : "";
 
-  // 거래건수·신뢰등급·출처는 시세_지역별_전처리에 그 조합이 없으면 전부 null —
-  // 그럴 땐 이 줄 자체를 안 보여준다(빈 정보를 있는 척 보여주지 않기 위해)
   const sourceHtml = p.거래건수 != null
     ? `<div class="rc-fac-names">거래 ${p.거래건수}건 · 신뢰등급 ${p.신뢰등급} · 출처: ${p.출처}</div>`
     : "";
@@ -347,24 +375,14 @@ function buildPriceHtml(item) {
 }
 
 
-// Chart.js 는 같은 canvas 에 두 번 그리면 겹친다.
-// 이전 차트를 부수고 새로 그리려고 인스턴스를 들고 있는다
 let radarChart = null;
 
-
-/** 추천 사유 카드에 레이더 차트를 그린다.
- *
- * 두 겹으로 겹쳐 그린다 —
- * 안쪽은 사용자가 원한 수준, 바깥은 이 동네의 실제 수준.
- * 바깥이 안쪽을 감싸면 조건을 충족한 것이 한눈에 보인다
- */
 function drawRadar(rows) {
   const canvas = document.getElementById("rcRadar");
   if (!canvas || typeof Chart === "undefined") return;
 
   if (radarChart) radarChart.destroy();
 
-  // CSS 변수를 읽어 온다. 테마가 바뀌어도 차트 색이 따라간다
   const css = getComputedStyle(document.documentElement);
   const v = (name) => css.getPropertyValue(name).trim();
 
@@ -392,7 +410,7 @@ function drawRadar(rows) {
           data: rows.map((r) => r.want),
           borderColor: muted,
           backgroundColor: "transparent",
-          borderDash: [4, 4],       // 점선. 기준선이라는 느낌을 준다
+          borderDash: [4, 4],
           pointRadius: 0,
           borderWidth: 1.5,
         },
@@ -421,10 +439,9 @@ function drawRadar(rows) {
 }
 
 
-/** #RRGGBB 를 rgba() 로 바꾼다. Chart.js 는 반투명 배경을 이 형태로 받는다 */
 function hexToRgba(hex, alpha) {
   const h = hex.replace("#", "");
-  if (h.length !== 6) return hex;      // rgba() 등 다른 형식이면 그대로
+  if (h.length !== 6) return hex;
   const n = parseInt(h, 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
@@ -442,7 +459,6 @@ function buildFacilityHtml(data) {
 
   const parts = [];
 
-  // ── 시설 개수 ──
   if (Object.keys(counts).length) {
     const summary = Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
@@ -458,7 +474,6 @@ function buildFacilityHtml(data) {
       ${names ? `<div class="rc-fac-names">${topKind} · ${names} 등</div>` : ""}`);
   }
 
-  // ── 생활 여건 (슬라이더 7개 지표 밖의 정보) ──
   const lines = buildExtraLines(extras);
   if (lines.length) {
     parts.push(`
@@ -470,7 +485,6 @@ function buildFacilityHtml(data) {
 }
 
 
-/** 슬라이더 밖 정보를 한 줄씩 만든다 */
 function buildExtraLines(e) {
   const lines = [];
   const row = (label, value, note) => `
@@ -494,8 +508,6 @@ function buildExtraLines(e) {
   }
 
   if (e.보행편의_백분위 != null) {
-    // 쓰레기통 개수로 "깨끗하다" 를 말하면 측정하지 않은 것을 주장하게 된다.
-    // 우리가 아는 건 "버릴 곳을 찾기 쉽다" 까지다
     lines.push(row("🚶 보행 편의",
       `상위 ${100 - e.보행편의_백분위}%`,
       "걷다가 쓰레기를 버릴 곳을 찾기 쉬워요"));
@@ -505,8 +517,6 @@ function buildExtraLines(e) {
     lines.push(row("🚉 지하철역", `${e.지하철역_수}개`, ""));
   }
 
-  // 구 단위 값은 반드시 "OO구 평균" 임을 밝힌다.
-  // 같은 구의 동네가 전부 같은 값이므로, 동네 값인 척하면 안 된다
   if (e.소음_주간_구 != null) {
     lines.push(row("🔊 소음", `주간 ${Math.round(e.소음_주간_구)}dB`, "자치구 평균"));
   }
